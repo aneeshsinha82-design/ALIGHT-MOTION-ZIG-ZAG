@@ -56,8 +56,8 @@ canvas{max-width:100%;max-height:68vh;border:1px solid var(--line);border-radius
 <label>Show reference pictures<input type="checkbox" id="rOn" checked></label>
 <label>Highlight style<select id="rhs"><option value="both">Glow frame + spotlight (most visible)</option><option value="glow">Glowing frame only</option><option value="spot">Spotlight only (dim the scene)</option><option value="none">Plain frame (no highlight)</option></select></label>
 <label>Spotlight dimming<input type="range" id="rdim" min="0" max="80" value="35"></label>
-<label>Picture size<input type="range" id="rsz" min="20" max="60" value="46"></label>
-<label>Position<select id="rpos"><option value="auto">Auto (opposite the character)</option><option value="left">Always left</option><option value="right">Always right</option></select></label>
+<label>Picture size (100 = fills the screen)<input type="range" id="rsz" min="10" max="100" value="46"></label>
+<label>Position<select id="rpos"><option value="auto">Auto (opposite the character)</option><option value="left">Always left</option><option value="right">Always right</option><option value="center">Centre of the screen</option></select></label>
 <label>Caption<input type="text" id="rlab" value="Reference" placeholder="blank = none"></label>
 <label>Make reference black &amp; white too<input type="checkbox" id="rbw"></label>
 
@@ -2154,11 +2154,16 @@ function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h
 function refCard(c,j,lt,o,W,H,D){
  const R=c&&c.ref;if(!o.rOn||!R||!c.rs)return;
  const inP=ease((lt-.35)/.55),out=1-ease((lt-(D-.35))/.3),p=inP*out;if(p<=.004)return;
- const im=R.img,port=portrait(),sg=j%2?-1:1,side=o.rpos==='left'?-1:o.rpos==='right'?1:-sg;
- const k=Math.min(W*(port?.42:.32)/im.width,H*(o.rsz/100)*(port?.6:1)/im.height),w=im.width*k,h=im.height*k;
+ const im=R.img,port=portrait(),sg=j%2?-1:1,side=o.rpos==='left'?-1:o.rpos==='right'?1:o.rpos==='center'?0:-sg;
+ const fz=o.rsz/100,u=clamp((fz-.46)/.54),bw0=port?.42:.32,hk=port?.6:1;
+ const lr=(o.rlab||'').trim()?Math.max(11,W/62)*2.1:0,mW=W*(fz<=.46?fz/.46*bw0:lerp(bw0,.96,u)),mH=Math.min(H*(fz<=.46?fz*hk:lerp(.46*hk,.96,u)),H-lr-W*.05); /* 100 = as big as the frame allows */
+ const k=Math.min(mW/im.width,mH/im.height),w=im.width*k,h=im.height*k;
  const hl=c.rh&&o.rhs!=='none',glow=hl&&(o.rhs==='glow'||o.rhs==='both'),spot=hl&&(o.rhs==='spot'||o.rhs==='both');
  const col=hl?(o.pnc?c.lc:o.ac):'#cfd4d0',fw=Math.max(2,W/(hl?190:420)),pulse=.5+.5*Math.sin(t*3.2);
- const cx=W*(.5+side*(port?.25:.3))+side*(1-inP)*W*.08,cy=H*(port?.2:.42),x=-w/2,y=-h/2;
+ const m=W*.015,labRoom=(o.rlab||'').trim()?Math.max(11,W/62)*2.1:0;
+ let cx=W*(.5+side*(port?.25:.3)),cy=H*(port?.2:.42);
+ cx=clamp(cx,w/2+fw*3.5+m,W-w/2-fw*3.5-m);cy=clamp(cy,h/2+fw*3.5+labRoom+m,H-h/2-fw*3.5-m); /* big pictures slide toward the middle so they never run off-screen */
+ cx+=side*(1-inP)*W*.08;const x=-w/2,y=-h/2;
  ctx.save();
  if(spot&&o.rdim>0){ctx.fillStyle=`rgba(0,0,0,${o.rdim/100*p})`;ctx.fillRect(0,0,W,H)} /* spotlight: dim everything behind the card */
  ctx.globalAlpha=p;ctx.translate(cx,cy);const sc=.92+.08*inP;ctx.scale(sc,sc);
