@@ -27,6 +27,14 @@ button{cursor:pointer}button:hover{border-color:var(--ac)}
 .ch input{width:100%}.ch div{display:flex;gap:2px}.ch button{padding:2px 6px}
 .ch .cc{grid-column:1/-1;gap:8px;align-items:center;color:var(--mu);font-size:12px}.ch .cc input[type=color]{width:34px;height:22px;padding:0}
 #rst{padding:6px 10px}
+.ch .rf{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--mu);font-size:12px;border-top:1px dashed var(--line);padding-top:6px;border-radius:4px}
+.ch .rf.over{outline:1.5px dashed var(--ac);outline-offset:2px}
+.ch .rf img{width:30px;height:30px;object-fit:cover;border-radius:4px;border:1.5px solid var(--ac);background:#000}
+.ch .rf label{margin:0;display:flex;gap:5px;justify-content:flex-start;font-size:12px;cursor:pointer}
+.ch .rf input{width:auto}
+.ch .rf button{padding:3px 8px;font-size:12px}
+.ch .rf .addr{border-style:dashed;color:var(--mu)}.ch .rf .addr:hover{color:var(--tx)}
+.ch .rf .sp{flex:1}
 main{padding:18px;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center}
 .stage{width:100%;max-width:1000px;display:flex;justify-content:center}
 canvas{max-width:100%;max-height:68vh;border:1px solid var(--line);border-radius:6px;background:#000}
@@ -42,6 +50,16 @@ canvas{max-width:100%;max-height:68vh;border:1px solid var(--line);border-radius
 <div class="drop" id="drop">Drop transparent PNGs or MP4 clips here<br><small>or tap to choose — as many as you like, images and videos can be mixed. File name becomes the character name.</small></div>
 <input type="file" id="file" accept="image/*,video/*,.mp4,.mov,.webm,.m4v" multiple hidden>
 <div class="chars" id="list"></div>
+
+<h2>Reference pictures (optional)</h2>
+<div class="sub">Under any character in the list above, tap <b>＋ Reference picture</b> to attach a photo / design sheet of that character. It pops up beside the character while their name shows. Characters without one are unaffected.</div>
+<label>Show reference pictures<input type="checkbox" id="rOn" checked></label>
+<label>Highlight style<select id="rhs"><option value="both">Glow frame + spotlight (most visible)</option><option value="glow">Glowing frame only</option><option value="spot">Spotlight only (dim the scene)</option><option value="none">Plain frame (no highlight)</option></select></label>
+<label>Spotlight dimming<input type="range" id="rdim" min="0" max="80" value="35"></label>
+<label>Picture size<input type="range" id="rsz" min="20" max="60" value="46"></label>
+<label>Position<select id="rpos"><option value="auto">Auto (opposite the character)</option><option value="left">Always left</option><option value="right">Always right</option></select></label>
+<label>Caption<input type="text" id="rlab" value="Reference" placeholder="blank = none"></label>
+<label>Make reference black &amp; white too<input type="checkbox" id="rbw"></label>
 
 <h2>Background (shared)</h2>
 <label>Style<select id="bgMode"><option value="solid">Solid / gradient</option><option value="image">Uploaded image</option></select></label>
@@ -1984,7 +2002,7 @@ const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,k)=>a+(b-a)*k;
 const ease=x=>1-Math.pow(1-clamp(x),3);
 const E=0.9, TITLE=3;
 const easeIO=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2},easeO=x=>1-Math.pow(1-clamp(x),4);
-const O=()=>({bw:$('bw').checked,ac:$('ac').value,font:$('font').value,ns:+$('nsize').value,ls:+$('lsp').value,dur:+$('dur').value,sw:$('swoosh').checked,wm:$('wm').value,tOn:$('tOn').checked,tx:$('tx').value,tile:$('tile').checked,mode:$('bgMode').value,c1:$('c1').value,c2:$('c2').value,bb:+$('bgBlur').value,vig:+$('vig').value,na:$('nAnim').value,rd:+$('rd').value,two:$('two').checked,hl:$('hl').checked,ta:$('tAnim').value,pnc:$('pnc').checked,ow:+$('ow').value,tcol:$('tcol').value,sh:+$('sh').value,hq:$('hq').checked,ocol:$('ocol').value,ul:$('ul').checked,fl:$('fl').checked,fa:+$('fa').value,fsp:+$('fsp').value,ftl:$('ftl').checked});
+const O=()=>({bw:$('bw').checked,ac:$('ac').value,font:$('font').value,ns:+$('nsize').value,ls:+$('lsp').value,dur:+$('dur').value,sw:$('swoosh').checked,wm:$('wm').value,tOn:$('tOn').checked,tx:$('tx').value,tile:$('tile').checked,mode:$('bgMode').value,c1:$('c1').value,c2:$('c2').value,bb:+$('bgBlur').value,vig:+$('vig').value,na:$('nAnim').value,rd:+$('rd').value,two:$('two').checked,hl:$('hl').checked,ta:$('tAnim').value,pnc:$('pnc').checked,ow:+$('ow').value,tcol:$('tcol').value,sh:+$('sh').value,hq:$('hq').checked,ocol:$('ocol').value,ul:$('ul').checked,fl:$('fl').checked,fa:+$('fa').value,fsp:+$('fsp').value,ftl:$('ftl').checked,rOn:$('rOn').checked,rhs:$('rhs').value,rdim:+$('rdim').value,rsz:+$('rsz').value,rpos:$('rpos').value,rlab:$('rlab').value,rbw:$('rbw').checked});
 const total=()=>{const o=O();return Math.max(1,chars.length*o.dur+(o.tOn&&chars.length?TITLE:0))};
 
 /* ---------- uploads ---------- */
@@ -1998,7 +2016,14 @@ function addFiles(fs){const all=[...fs],ok=all.filter(f=>isImg(f)||isVid(f));
  if(all.length&&!ok.length)return msg('That file is not an image or video. Use PNG/JPG/WebP or MP4.');
  /* load everything first, then add in file-name order (videos load slower than images) */
  Promise.all(ok.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})).map(f=>isVid(f)?loadVideo(f):loadImage(f))).then(list=>{
-  list=list.filter(Boolean);if(!list.length)return;list.forEach(c=>{c.tc='#d9dcd9';c.bc=$('ocol').value;c.lc=$('ac').value;chars.push(c)});renderList();firstShow();draw()})}
+  list=list.filter(Boolean);if(!list.length)return;list.forEach(c=>{c.tc='#d9dcd9';c.bc=$('ocol').value;c.lc=$('ac').value;c.ref=null;c.rs=true;c.rh=true;chars.push(c)});renderList();firstShow();draw()})}
+/* ---------- optional reference picture per character ---------- */
+function setRef(c,f){
+ if(!f)return;if(!isImg(f))return msg('Reference must be an image (PNG, JPG or WebP).');
+ loadImage(f).then(r=>{if(!r)return;if(c.ref)URL.revokeObjectURL(c.ref.url);c.ref=r;c.rs=true;c.rh=true;
+  const j=chars.indexOf(c);if(j<0)return;renderList();
+  if(!playing&&!exporting){const D=+$('dur').value;t=Math.min(total(),j*D+Math.min(1.4,Math.max(.5,D-.4)));ui();syncVideos(false)} /* jump to a moment where the reference is fully visible */
+  draw();msg('Reference added for \u201c'+c.name+'\u201d.')})}
 function loadImage(f){return new Promise(res=>{const url=URL.createObjectURL(f),im=new Image();
  im.onload=()=>res({img:im,url,name:cleanName(f.name)});
  im.onerror=()=>{msg('Could not read "'+f.name+'" (format not supported by this browser — convert to PNG or JPG).');res(null)};
@@ -2041,6 +2066,17 @@ function renderList(){const L=$('list'),pn=$('pnc').checked;L.innerHTML='';chars
  d.innerHTML=`<img src="${c.url}"><input type="text" value="${c.name.replace(/"/g,'&quot;')}"><div><button>↑</button><button>↓</button><button>✕</button></div>`+(pn?`<div class="cc">Text<input type="color" class="tcI" value="${c.tc}">Border<input type="color" class="bcI" value="${c.bc}">Line<input type="color" class="lcI" value="${c.lc}"></div>`:'');
  d.querySelector('input').oninput=e=>{c.name=e.target.value;draw()};
  if(pn){d.querySelector('.tcI').oninput=e=>{c.tc=e.target.value;draw()};d.querySelector('.bcI').oninput=e=>{c.bc=e.target.value;draw()};d.querySelector('.lcI').oninput=e=>{c.lc=e.target.value;draw()}}
+ const rf=document.createElement('div');rf.className='rf';
+ if(c.ref){rf.innerHTML=`<img src="${c.ref.url}" alt="" title="Reference picture"><label title="Show this reference during this character"><input type="checkbox" class="rsI" ${c.rs?'checked':''}>Show</label><label title="Glow / spotlight on this reference"><input type="checkbox" class="rhI" ${c.rh?'checked':''}>Highlight</label><span class="sp"></span><button type="button" class="rpl">Replace</button><button type="button" class="rdl" title="Remove reference">✕</button>`;
+  rf.querySelector('.rsI').onchange=e=>{c.rs=e.target.checked;draw()};rf.querySelector('.rhI').onchange=e=>{c.rh=e.target.checked;draw()};
+  rf.querySelector('.rdl').onclick=()=>{URL.revokeObjectURL(c.ref.url);c.ref=null;renderList();draw()}}
+ else rf.innerHTML='<button type="button" class="rpl addr">＋ Reference picture (optional)</button>';
+ const pick=document.createElement('input');pick.type='file';pick.accept='image/*';pick.hidden=true;
+ rf.querySelector('.rpl').onclick=()=>pick.click();pick.onchange=e=>{const f=e.target.files[0];e.target.value='';setRef(c,f)};
+ ['dragover','dragenter'].forEach(v=>rf.addEventListener(v,e=>{e.preventDefault();e.stopPropagation();rf.classList.add('over')}));
+ ['dragleave','drop'].forEach(v=>rf.addEventListener(v,e=>{e.preventDefault();e.stopPropagation();rf.classList.remove('over')}));
+ rf.addEventListener('drop',e=>setRef(c,e.dataTransfer.files[0]));
+ rf.appendChild(pick);d.appendChild(rf);
  const b=d.querySelectorAll('button');
  b[0].onclick=()=>{if(i){[chars[i-1],chars[i]]=[chars[i],chars[i-1]];renderList();draw()}};
  b[1].onclick=()=>{if(i<chars.length-1){[chars[i+1],chars[i]]=[chars[i],chars[i+1]];renderList();draw()}};
@@ -2113,6 +2149,31 @@ function nameTag(c,j,lt,o,W,H,D){
  if(o.ul){const u=ease((lt-.45)/.7);ctx.globalAlpha=out;ctx.strokeStyle=lcol;ctx.lineWidth=Math.max(2,3*W/1280);ctx.shadowColor=lcol;ctx.shadowBlur=10;
   ctx.beginPath();ctx.moveTo(x0,y+fs*.35);ctx.lineTo(x0+tw*u,y+fs*.35);ctx.stroke()}
  ctx.restore()}
+/* ---------- reference picture card (optional, per character) ---------- */
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function refCard(c,j,lt,o,W,H,D){
+ const R=c&&c.ref;if(!o.rOn||!R||!c.rs)return;
+ const inP=ease((lt-.35)/.55),out=1-ease((lt-(D-.35))/.3),p=inP*out;if(p<=.004)return;
+ const im=R.img,port=portrait(),sg=j%2?-1:1,side=o.rpos==='left'?-1:o.rpos==='right'?1:-sg;
+ const k=Math.min(W*(port?.42:.32)/im.width,H*(o.rsz/100)*(port?.6:1)/im.height),w=im.width*k,h=im.height*k;
+ const hl=c.rh&&o.rhs!=='none',glow=hl&&(o.rhs==='glow'||o.rhs==='both'),spot=hl&&(o.rhs==='spot'||o.rhs==='both');
+ const col=hl?(o.pnc?c.lc:o.ac):'#cfd4d0',fw=Math.max(2,W/(hl?190:420)),pulse=.5+.5*Math.sin(t*3.2);
+ const cx=W*(.5+side*(port?.25:.3))+side*(1-inP)*W*.08,cy=H*(port?.2:.42),x=-w/2,y=-h/2;
+ ctx.save();
+ if(spot&&o.rdim>0){ctx.fillStyle=`rgba(0,0,0,${o.rdim/100*p})`;ctx.fillRect(0,0,W,H)} /* spotlight: dim everything behind the card */
+ ctx.globalAlpha=p;ctx.translate(cx,cy);const sc=.92+.08*inP;ctx.scale(sc,sc);
+ rr(x-fw,y-fw,w+2*fw,h+2*fw,fw*1.8);
+ if(glow){ctx.shadowColor=col;ctx.shadowBlur=(16+26*pulse)*W/1280}
+ ctx.fillStyle=col;ctx.fill();ctx.shadowBlur=0;ctx.shadowColor='transparent';
+ if(glow){ctx.globalAlpha=p*(.25+.4*pulse);ctx.lineWidth=fw*.8;ctx.strokeStyle=col;rr(x-fw*3.2,y-fw*3.2,w+fw*6.4,h+fw*6.4,fw*4);ctx.stroke();ctx.globalAlpha=p}
+ ctx.save();rr(x,y,w,h,fw*.9);ctx.clip();ctx.fillStyle='#0d0f0e';ctx.fillRect(x,y,w,h);
+ const f=[];if(o.sh>0)f.push('url(#sharpF)');if(o.rbw)f.push('grayscale(1)');if(f.length)ctx.filter=f.join(' ');
+ ctx.drawImage(im,x,y,w,h);ctx.restore();
+ const lab=(o.rlab||'').trim().toUpperCase();
+ if(lab){const fs=Math.max(11,W/62);ctx.font=`700 ${fs}px ${o.font}`;ctx.textAlign='center';ctx.textBaseline='middle';
+  const tw=ctx.measureText(lab).width+fs*1.6,ph=fs*1.6,py=y-fw-ph*.5-fs*.35;
+  rr(-tw/2,py-ph/2,tw,ph,ph/2);ctx.fillStyle=col;ctx.fill();ctx.fillStyle='#050805';ctx.fillText(lab,0,py+fs*.04)}
+ ctx.restore()}
 function titleCard(o,lt,W,H){
  const words=o.tx.trim().split(/\s+/).filter(Boolean);if(!words.length)return;
  const anim=o.ta!=='default',p=anim?1:ease(lt/.8);
@@ -2142,7 +2203,7 @@ function draw(){
  ctx.restore();
  const tt=t-n*D,showT=o.tOn&&tt>=0;
  if(showT){ctx.fillStyle=`rgba(0,0,0,${.45*ease(tt/.6)})`;ctx.fillRect(0,0,W,H);titleCard(o,tt,W,H)}
- else{const lt=t-cur*D;nameTag(chars[cur],cur,lt,o,W,H,D)}
+ else{const lt=t-cur*D;refCard(chars[cur],cur,lt,o,W,H,D);nameTag(chars[cur],cur,lt,o,W,H,D)}
  if(o.wm){ctx.save();ctx.font=`800 ${W/45}px Arial Black, Arial, sans-serif`;ctx.textAlign='right';ctx.fillStyle='rgba(120,255,180,.22)';ctx.fillText(o.wm.toUpperCase(),W*.96,H*.94);ctx.restore()}}
 
 /* ---------- playback ---------- */
