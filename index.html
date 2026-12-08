@@ -27,6 +27,8 @@ button{cursor:pointer}button:hover{border-color:var(--ac)}
 .ch input{width:100%}.ch div{display:flex;gap:2px}.ch button{padding:2px 6px}
 .ch .cc{grid-column:1/-1;gap:8px;align-items:center;color:var(--mu);font-size:12px}.ch .cc input[type=color]{width:34px;height:22px;padding:0}
 #rst{padding:6px 10px}
+.ch .bgRemove,.ch .bgDownload{font-size:11px;padding:4px 7px;border-color:#35694b;color:#b9f5cf}
+.ch .bgRemove:disabled{opacity:.55;cursor:wait}
 .ch .rf{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--mu);font-size:12px;border-top:1px dashed var(--line);padding-top:6px;border-radius:4px}
 .ch .rf.over{outline:1.5px dashed var(--ac);outline-offset:2px}
 .ch .rf img{width:30px;height:30px;object-fit:cover;border-radius:4px;border:1.5px solid var(--ac);background:#000}
@@ -2025,9 +2027,34 @@ function setRef(c,f){
   if(!playing&&!exporting){const D=+$('dur').value;t=Math.min(total(),j*D+Math.min(1.4,Math.max(.5,D-.4)));ui();syncVideos(false)} /* jump to a moment where the reference is fully visible */
   draw();msg('Reference added for \u201c'+c.name+'\u201d.')})}
 function loadImage(f){return new Promise(res=>{const url=URL.createObjectURL(f),im=new Image();
- im.onload=()=>res({img:im,url,name:cleanName(f.name)});
- im.onerror=()=>{msg('Could not read "'+f.name+'" (format not supported by this browser — convert to PNG or JPG).');res(null)};
+ im.onload=()=>res({img:im,url,name:cleanName(f.name),file:f});
+ im.onerror=()=>{URL.revokeObjectURL(url);msg('Could not read "'+f.name+'" (format not supported by this browser — convert to PNG or JPG).');res(null)};
  im.src=url})}
+let bgRemovalFn=null,bgRemovalLoading=null;
+async function removeCharBackground(c){
+ if(!c||c.v||!c.file||c.bgBusy)return;
+ c.bgBusy=true;renderList();msg('Preparing AI background remover… the first use downloads its model (about 40 MB).');
+ try{
+  if(!bgRemovalFn){
+   if(!bgRemovalLoading)bgRemovalLoading=import('https://esm.sh/@imgly/background-removal@1.7.0').then(m=>m.default||m.removeBackground);
+   bgRemovalFn=await bgRemovalLoading;
+  }
+  msg('Removing background from “'+c.name+'”… keep this tab open.');
+  const blob=await bgRemovalFn(c.file,{model:'isnet_fp16',output:{format:'image/png'}});
+  const png=new File([blob],(c.name||'character').replace(/[^\w.-]+/g,'_')+'-transparent.png',{type:'image/png'});
+  const result=await loadImage(png);if(!result)throw new Error('The transparent PNG could not be loaded.');
+  const previous=c.url;c.img=result.img;c.url=result.url;c.file=png;c.bgRemoved=true;
+  if(previous)URL.revokeObjectURL(previous);
+  renderList();draw();msg('Background removed. Transparent PNG is ready.');
+ }catch(err){
+  console.error('Background removal failed:',err);
+  msg('Background removal failed: '+(err&&err.message?err.message:'check your internet connection and try again.'));
+ }finally{c.bgBusy=false;renderList()}
+}
+function downloadCharacterPng(c){
+ if(!c||!c.bgRemoved||!c.file)return;
+ const a=document.createElement('a');a.href=c.url;a.download=c.file.name||'character-transparent.png';a.click();
+}
 /* MP4 / video characters: a muted <video> is used like an image; its frame is chosen from the timeline (seek) so preview, scrubbing and export all match */
 function loadVideo(f){return new Promise(res=>{const url=URL.createObjectURL(f),v=document.createElement('video');
  v.muted=true;v.playsInline=true;v.preload='auto';v.crossOrigin='anonymous';
@@ -2063,7 +2090,7 @@ const drop=$('drop');drop.onclick=()=>$('file').click();$('file').onchange=e=>{a
 drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
 ['dragover','drop'].forEach(v=>window.addEventListener(v,e=>e.preventDefault()));
 function renderList(){const L=$('list'),pn=$('pnc').checked;L.innerHTML='';chars.forEach((c,i)=>{const d=document.createElement('div');d.className='ch';
- d.innerHTML=`<img src="${c.url}"><input type="text" value="${c.name.replace(/"/g,'&quot;')}"><div><button>↑</button><button>↓</button><button>✕</button></div>`+(pn?`<div class="cc">Text<input type="color" class="tcI" value="${c.tc}">Border<input type="color" class="bcI" value="${c.bc}">Line<input type="color" class="lcI" value="${c.lc}"></div>`:'');
+ d.innerHTML=`<img src="${c.url}"><input type="text" value="${c.name.replace(/"/g,'&quot;')}"><div><button>↑</button><button>↓</button><button>✕</button>${!c.v?'<button type="button" class="bgRemove" '+(c.bgBusy?'disabled':'')+'>'+(c.bgBusy?'Working…':'✂ Remove BG')+'</button>':''}${c.bgRemoved?'<button type="button" class="bgDownload">↓ PNG</button>':''}</div>`+(pn?`<div class="cc">Text<input type="color" class="tcI" value="${c.tc}">Border<input type="color" class="bcI" value="${c.bc}">Line<input type="color" class="lcI" value="${c.lc}"></div>`:'');
  d.querySelector('input').oninput=e=>{c.name=e.target.value;draw()};
  if(pn){d.querySelector('.tcI').oninput=e=>{c.tc=e.target.value;draw()};d.querySelector('.bcI').oninput=e=>{c.bc=e.target.value;draw()};d.querySelector('.lcI').oninput=e=>{c.lc=e.target.value;draw()}}
  const rf=document.createElement('div');rf.className='rf';
@@ -2078,6 +2105,8 @@ function renderList(){const L=$('list'),pn=$('pnc').checked;L.innerHTML='';chars
  rf.addEventListener('drop',e=>setRef(c,e.dataTransfer.files[0]));
  rf.appendChild(pick);d.appendChild(rf);
  const b=d.querySelectorAll('button');
+ const bgBtn=d.querySelector('.bgRemove');if(bgBtn)bgBtn.onclick=()=>removeCharBackground(c);
+ const pngBtn=d.querySelector('.bgDownload');if(pngBtn)pngBtn.onclick=()=>downloadCharacterPng(c);
  b[0].onclick=()=>{if(i){[chars[i-1],chars[i]]=[chars[i],chars[i-1]];renderList();draw()}};
  b[1].onclick=()=>{if(i<chars.length-1){[chars[i+1],chars[i]]=[chars[i],chars[i+1]];renderList();draw()}};
  b[2].onclick=()=>{chars.splice(i,1);renderList();draw()};L.appendChild(d)});
